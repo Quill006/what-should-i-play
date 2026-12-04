@@ -79,7 +79,7 @@ Recommendation happens in two stages, and the order matters.
 
 ```
 score =   0.45 × how many of your wanted tags it has
-        + 0.20 × how many of your wanted genres it has
+        + 0.20 × if it fits any genre you picked
         + 0.30 × critic score / 100
         + 0.05 × novelty bonus if it's not a blockbuster
         − 0.15 × each tag you said you wanted to avoid

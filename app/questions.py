@@ -9,10 +9,16 @@ adding a new question is a pure data change, no engine code required.
 Effect keys
 -----------
 platform_family : hard filter. Game must be on at least one chosen platform.
-max_playtime    : hard filter. Game's average playtime in hours must be under this.
+playtime_band   : hard filter, [low, high] hours (high may be None). With several
+                  bands picked, the game must fall inside at least one of them.
 min_year        : hard filter. Game must be released on or after this year.
 want_tags       : soft signal. Matching tags raise the score.
 want_genres     : soft signal. Matching genres raise the score.
+genre_tags      : soft signal, paired with want_genres. Tags that count as being
+                  "in" that genre (a game tagged roguelike is a roguelike even if
+                  RAWG files it under Action). Each genre option is one group; a
+                  game earns the genre score by matching ANY picked group, so
+                  ticking more genres widens the net instead of diluting it.
 avoid_tags      : soft signal. Matching tags lower the score.
 require_any_tags: hard filter. Game must carry at least one of these tags.
 
@@ -21,6 +27,10 @@ The last one exists because some answers are constraints, not preferences.
 not a worse answer to it, it's a wrong one. Left as a soft signal it loses
 to a highly-rated solo game, which is exactly the failure this avoids. Use
 it sparingly — every hard filter is a way to end up with no results at all.
+
+An option marked "exclusive" (the "Doesn't matter" answers) can't be combined
+with the others in a multi-choice question: picking it clears the rest, and
+picking anything else clears it. The frontend enforces that.
 """
 
 SUPPORTED_LANGUAGES = ("en", "tr")
@@ -79,31 +89,39 @@ QUESTIONS = [
     },
     {
         "id": "time",
-        "type": "single",
+        "type": "multi",
         "required": True,
         "text": {
             "en": "How much time do you want to put in?",
             "tr": "Ne kadar vakit ayırabilirsin?",
         },
+        "hint": {
+            "en": "Pick as many as fit. Hours are a rough average to finish.",
+            "tr": "Uyanların hepsini seçebilirsin. Saatler ortalama bitirme süresi.",
+        },
         "options": [
             {
                 "id": "short",
-                "label": {"en": "An evening or two", "tr": "Bir iki akşam"},
-                "effects": {"max_playtime": 10, "want_tags": ["short", "casual"]},
+                "label": {"en": "An evening or two (under 10h)", "tr": "Bir iki akşam (10 saatten az)"},
+                "effects": {"playtime_band": [0, 10], "want_tags": ["short", "casual"]},
             },
             {
                 "id": "medium",
-                "label": {"en": "A couple of weeks", "tr": "Birkaç hafta"},
-                "effects": {"max_playtime": 35},
+                "label": {"en": "A couple of weeks (10–35h)", "tr": "Birkaç hafta (10–35 saat)"},
+                "effects": {"playtime_band": [10, 35]},
             },
             {
                 "id": "long",
-                "label": {"en": "I want something huge", "tr": "Uzun soluklu olsun"},
-                "effects": {"want_tags": ["open-world", "sandbox", "rpg"]},
+                "label": {"en": "Something huge (35h+)", "tr": "Uzun soluklu (35 saat üstü)"},
+                "effects": {
+                    "playtime_band": [35, None],
+                    "want_tags": ["open-world", "sandbox", "rpg"],
+                },
             },
             {
                 "id": "any",
                 "label": {"en": "Doesn't matter", "tr": "Fark etmez"},
+                "exclusive": True,
                 "effects": {},
             },
         ],
@@ -204,42 +222,112 @@ QUESTIONS = [
             {
                 "id": "action",
                 "label": {"en": "Action", "tr": "Aksiyon"},
-                "effects": {"want_genres": ["Action", "Shooter", "Fighting"]},
+                "effects": {"want_genres": ["Action"]},
+            },
+            {
+                "id": "adventure",
+                "label": {"en": "Adventure", "tr": "Macera"},
+                "effects": {"want_genres": ["Adventure"], "genre_tags": ["exploration"]},
             },
             {
                 "id": "rpg",
                 "label": {"en": "Role-playing", "tr": "Rol yapma"},
-                "effects": {"want_genres": ["RPG"], "want_tags": ["rpg"]},
+                "effects": {"want_genres": ["RPG"], "genre_tags": ["rpg", "jrpg"]},
+            },
+            {
+                "id": "shooter",
+                "label": {"en": "Shooter", "tr": "Nişancı"},
+                "effects": {"want_genres": ["Shooter"], "genre_tags": ["shooter", "fps"]},
+            },
+            {
+                "id": "fighting",
+                "label": {"en": "Fighting", "tr": "Dövüş"},
+                "effects": {"want_genres": ["Fighting"]},
             },
             {
                 "id": "strategy",
                 "label": {"en": "Strategy", "tr": "Strateji"},
-                "effects": {"want_genres": ["Strategy"], "want_tags": ["turn-based", "tactical"]},
+                "effects": {"want_genres": ["Strategy"], "genre_tags": ["turn-based", "tactical"]},
             },
             {
                 "id": "puzzle",
                 "label": {"en": "Puzzle", "tr": "Bulmaca"},
-                "effects": {"want_genres": ["Puzzle"], "want_tags": ["puzzle"]},
+                "effects": {"want_genres": ["Puzzle"], "genre_tags": ["puzzle"]},
             },
             {
                 "id": "simulation",
                 "label": {"en": "Simulation", "tr": "Simülasyon"},
-                "effects": {"want_genres": ["Simulation"], "want_tags": ["building", "management"]},
+                "effects": {"want_genres": ["Simulation"], "genre_tags": ["building", "management"]},
+            },
+            {
+                "id": "survival",
+                "label": {"en": "Survival & crafting", "tr": "Hayatta kalma"},
+                "effects": {"genre_tags": ["survival", "crafting"]},
             },
             {
                 "id": "horror",
                 "label": {"en": "Horror", "tr": "Korku"},
-                "effects": {"want_tags": ["horror", "survival-horror"]},
+                "effects": {"genre_tags": ["horror", "survival-horror"]},
             },
             {
                 "id": "platformer",
                 "label": {"en": "Platformer", "tr": "Platform"},
-                "effects": {"want_genres": ["Platformer", "Arcade"], "want_tags": ["platformer"]},
+                "effects": {"want_genres": ["Platformer"], "genre_tags": ["platformer"]},
+            },
+            {
+                "id": "metroidvania",
+                "label": {"en": "Metroidvania", "tr": "Metroidvania"},
+                "effects": {"genre_tags": ["metroidvania"]},
+            },
+            {
+                "id": "roguelike",
+                "label": {"en": "Roguelike", "tr": "Roguelike"},
+                "effects": {"genre_tags": ["roguelike", "roguelite"]},
+            },
+            {
+                "id": "openworld",
+                "label": {"en": "Open world", "tr": "Açık dünya"},
+                "effects": {"genre_tags": ["open-world", "sandbox"]},
+            },
+            {
+                "id": "stealth",
+                "label": {"en": "Stealth", "tr": "Gizlilik"},
+                "effects": {"genre_tags": ["stealth"]},
             },
             {
                 "id": "racing",
-                "label": {"en": "Racing & sports", "tr": "Yarış ve spor"},
-                "effects": {"want_genres": ["Racing", "Sports"]},
+                "label": {"en": "Racing", "tr": "Yarış"},
+                "effects": {"want_genres": ["Racing"]},
+            },
+            {
+                "id": "sports",
+                "label": {"en": "Sports", "tr": "Spor"},
+                "effects": {"want_genres": ["Sports"]},
+            },
+            {
+                "id": "casual",
+                "label": {"en": "Casual & family", "tr": "Rahat ve aile"},
+                "effects": {"want_genres": ["Casual", "Family"], "genre_tags": ["casual", "family-friendly", "cozy"]},
+            },
+            {
+                "id": "cards",
+                "label": {"en": "Cards & board games", "tr": "Kart ve masa oyunu"},
+                "effects": {"want_genres": ["Card", "Board Games"], "genre_tags": ["card-game", "deck-building"]},
+            },
+            {
+                "id": "arcade",
+                "label": {"en": "Arcade & retro", "tr": "Atari ve retro"},
+                "effects": {"want_genres": ["Arcade"], "genre_tags": ["pixel-graphics", "retro"]},
+            },
+            {
+                "id": "indie",
+                "label": {"en": "Indie", "tr": "Bağımsız (indie)"},
+                "effects": {"want_genres": ["Indie"]},
+            },
+            {
+                "id": "mmo",
+                "label": {"en": "MMO", "tr": "MMO"},
+                "effects": {"want_genres": ["Massively Multiplayer"], "genre_tags": ["mmo"]},
             },
         ],
     },
@@ -326,6 +414,12 @@ TAG_LABELS = {
     "third-person": {"en": "third person", "tr": "üçüncü şahıs"},
     "detective": {"en": "detective work", "tr": "dedektiflik"},
     "fast-paced": {"en": "fast paced", "tr": "hızlı tempolu"},
+    "fps": {"en": "FPS", "tr": "FPS"},
+    "jrpg": {"en": "JRPG", "tr": "JRPG"},
+    "roguelite": {"en": "roguelite", "tr": "roguelite"},
+    "deck-building": {"en": "deck building", "tr": "deste kurma"},
+    "card-game": {"en": "card game", "tr": "kart oyunu"},
+    "retro": {"en": "retro", "tr": "retro"},
 }
 
 # Everything the UI needs that isn't a question.
@@ -388,7 +482,11 @@ def questions_for(lang: str) -> list[dict]:
                 "text": localise(question["text"], lang),
                 "hint": localise(question.get("hint", {}), lang) or None,
                 "options": [
-                    {"id": option["id"], "label": localise(option["label"], lang)}
+                    {
+                        "id": option["id"],
+                        "label": localise(option["label"], lang),
+                        "exclusive": option.get("exclusive", False),
+                    }
                     for option in question["options"]
                 ],
             }
