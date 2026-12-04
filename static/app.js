@@ -94,8 +94,19 @@ function choose(questionId, optionId, type) {
   }
 
   // Multi-choice: toggle the option and wait for the Next button.
-  const chosen = new Set(picked(questionId));
-  chosen.has(optionId) ? chosen.delete(optionId) : chosen.add(optionId);
+  // An "exclusive" option ("Doesn't matter") can't share the answer with
+  // the others: picking it clears them, picking another clears it.
+  const options = currentQuestion().options;
+  const isExclusive = (id) => options.some((o) => o.id === id && o.exclusive);
+  let chosen = new Set(picked(questionId));
+  if (chosen.has(optionId)) {
+    chosen.delete(optionId);
+  } else if (isExclusive(optionId)) {
+    chosen = new Set([optionId]);
+  } else {
+    chosen = new Set([...chosen].filter((id) => !isExclusive(id)));
+    chosen.add(optionId);
+  }
   state.answers[questionId] = [...chosen];
   render();
 }

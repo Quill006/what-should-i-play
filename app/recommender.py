@@ -24,11 +24,14 @@ class Preferences:
     """Everything we learned from the user's answers, in one object."""
 
     platforms: set[str] = field(default_factory=set)   # concrete platform names
-    max_playtime: int | None = None
+    # Playtime ranges in hours, (low, high); high None means open-ended.
+    # Empty means no limit. A game passes if it fits any one of them.
+    playtime_bands: list[tuple[int, int | None]] = field(default_factory=list)
     min_year: int | None = None
     want_tags: set[str] = field(default_factory=set)
     avoid_tags: set[str] = field(default_factory=set)
-    want_genres: set[str] = field(default_factory=set)
+    # One (genres, tags) pair per genre option the user ticked.
+    genre_groups: list[tuple[set[str], set[str]]] = field(default_factory=list)
     # A list of tag groups. The game must satisfy every group by carrying at
     # least one tag from it. Two groups means two separate requirements.
     require_any_tags: list[set[str]] = field(default_factory=list)
@@ -60,15 +63,18 @@ def build_preferences(answers: dict[str, list[str]]) -> Preferences:
 
             prefs.want_tags.update(effects.get("want_tags", []))
             prefs.avoid_tags.update(effects.get("avoid_tags", []))
-            prefs.want_genres.update(effects.get("want_genres", []))
+            if "want_genres" in effects or "genre_tags" in effects:
+                prefs.genre_groups.append(
+                    (set(effects.get("want_genres", [])), set(effects.get("genre_tags", [])))
+                )
+
+            if "playtime_band" in effects:
+                low, high = effects["playtime_band"]
+                prefs.playtime_bands.append((low, high))
 
             if "require_any_tags" in effects:
                 prefs.require_any_tags.append(set(effects["require_any_tags"]))
 
-            # When two options both set a limit, keep the stricter one.
-            if "max_playtime" in effects:
-                current = prefs.max_playtime
-                prefs.max_playtime = min(current or 10**6, effects["max_playtime"])
             if "min_year" in effects:
                 prefs.min_year = max(prefs.min_year or 0, effects["min_year"])
 
@@ -93,10 +99,8 @@ def passes_filters(game: dict, prefs: Preferences) -> bool:
     if prefs.min_year and game.get("year") and game["year"] < prefs.min_year:
         return False
 
-    if prefs.max_playtime and game.get("playtime"):
-        # 1.3x slack: "average playtime" is a rough number, and a 12-hour game
-        # is still a reasonable answer to "an evening or two".
-        if game["playtime"] > prefs.max_playtime * 1.3:
+    if prefs.playtime_bands and game.get("playtime"):
+        if not any(fits_band(game["playtime"], band) for band in prefs.playtime_bands):
             return False
 
     metacritic = game.get("metacritic")
@@ -104,6 +108,38 @@ def passes_filters(game: dict, prefs: Preferences) -> bool:
         return False
 
     return True
+
+
+def fits_band(hours: float, band: tuple[int, int | None]) -> bool:
+    """
+    Is a game of this length a fair answer to this playtime range?
+
+    1.3x slack on both ends: "average playtime" is a rough number, so a
+    12-hour game still counts as "an evening or two" and a 28-hour one as
+    "something huge".
+    """
+    low, high = band
+    if low and hours < low / 1.3:
+        return False
+    if high is not None and hours > high * 1.3:
+        return False
+    return True
+
+
+def genre_matches(game_tags: set[str], prefs: Preferences) -> set[str]:
+    """The tags that put this game in one of the picked genres (may be empty)."""
+    return {
+        tag
+        for _genres, tags in prefs.genre_groups
+        for tag in (game_tags & tags)
+    }
+
+
+def in_picked_genre(game_genres: set[str], game_tags: set[str], prefs: Preferences) -> bool:
+    return any(
+        (game_genres & genres) or (game_tags & tags)
+        for genres, tags in prefs.genre_groups
+    )
 
 
 def overlap_ratio(have: set[str], want: set[str]) -> float:
@@ -132,7 +168,9 @@ def score_game(game: dict, prefs: Preferences) -> tuple[float, list[str]]:
     game_genres = set(game["genres"])
 
     tag_score = overlap_ratio(game_tags, prefs.want_tags)
-    genre_score = overlap_ratio(game_genres, prefs.want_genres)
+    # Any picked genre is a full match: ticking more genres widens the net,
+    # it doesn't make every game a partial match.
+    genre_score = 1.0 if in_picked_genre(game_genres, game_tags, prefs) else 0.0
 
     metacritic = game.get("metacritic") or config.DEFAULT_METACRITIC
     quality_score = metacritic / 100
@@ -149,7 +187,7 @@ def score_game(game: dict, prefs: Preferences) -> tuple[float, list[str]]:
 
     score -= config.AVOID_TAG_PENALTY * len(game_tags & prefs.avoid_tags)
 
-    matched = sorted(game_tags & prefs.want_tags)
+    matched = sorted((game_tags & prefs.want_tags) | genre_matches(game_tags, prefs))
     return score, matched
 
 

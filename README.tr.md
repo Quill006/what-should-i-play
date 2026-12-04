@@ -78,7 +78,7 @@ RAWG kendisini kaynak göstermeni ve geri link vermeni istiyor, verinin yeniden 
 
 ```
 skor =   0,45 × istediğin etiketlerden kaçına sahip
-       + 0,20 × istediğin türlerden kaçına sahip
+       + 0,20 × seçtiğin türlerden birine uyuyorsa
        + 0,30 × eleştirmen puanı / 100
        + 0,05 × çok bilinen bir oyun değilse küçük bir avantaj
        − 0,15 × istemediğini söylediğin her etiket için ceza
