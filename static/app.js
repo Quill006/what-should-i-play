@@ -191,84 +191,137 @@ async function switchLanguage(lang) {
   }
 }
 
-/* --- Screens ------------------------------------------------------ */
+/* --- Screens ------------------------------------------------------
+   The look is "Style Rank": skewed buttons, diagonal panels, and every
+   match shown as a letter rank (S, A, B, C, D) next to its percentage. */
+
+// Buttons are skewed in CSS; the label sits in a span that skews back
+// so the text stays upright.
+function btn(className, label) {
+  const button = el("button", `btn ${className}`);
+  button.type = "button";
+  button.append(el("span", null, label));
+  return button;
+}
+
+// A centred, max-width column inside a full-bleed section.
+function wrap() {
+  return el("div", "wrap");
+}
+
+function rankFor(percent) {
+  if (percent >= 90) return "S";
+  if (percent >= 75) return "A";
+  if (percent >= 60) return "B";
+  if (percent >= 45) return "C";
+  return "D";
+}
 
 function renderIntro() {
-  const title = el("h1", "intro-title", state.ui.title);
-  const sub = el("p", "intro-sub", state.ui.subtitle);
+  const hero = el("section", "hero");
+  const inner = wrap();
 
-  const start = el("button", "btn btn-go", state.ui.start);
+  const text = el("div", "hero-text");
+  const title = el("h1", "intro-title", `${state.ui.headline} `);
+  title.append(el("span", null, state.ui.headline_2));
+
+  const start = btn("btn-go", state.ui.start);
   start.addEventListener("click", () => {
     state.screen = "question";
     state.step = 0;
     render();
   });
 
-  const row = el("div", "row");
-  row.append(start);
-  stage.append(title, sub, row);
+  text.append(
+    el("p", "kicker", state.ui.kicker),
+    title,
+    el("p", "intro-sub", state.ui.subtitle),
+    start
+  );
+
+  const rank = el("div", "hero-rank");
+  rank.setAttribute("aria-hidden", "true");
+  rank.append(el("span", "rank-letter", "S"), el("span", "rank-cap", state.ui.rank));
+
+  inner.append(text, rank);
+  hero.append(inner);
+  stage.append(hero);
 }
 
 function renderQuestion() {
   const question = currentQuestion();
+  const total = state.questions.length;
+  const pad = (n) => String(n).padStart(2, "0");
+
+  const section = el("section", "quiz");
+  const inner = wrap();
 
   const progress = el("div", "progress");
-  state.questions.forEach((_, index) => {
-    const bar = el("span", index <= state.step ? "done" : "");
-    progress.append(bar);
-  });
+  progress.setAttribute("aria-label", `${state.step + 1} / ${total}`);
+  const bar = el("div", "bar");
+  const fill = el("span");
+  fill.style.width = `${((state.step + 1) / total) * 100}%`;
+  bar.append(fill);
+  progress.append(
+    el("span", "step-num", pad(state.step + 1)),
+    el("span", "step-of", `/ ${pad(total)}`),
+    bar
+  );
 
   const title = el("h1", "q-title", question.text);
-  stage.append(progress, title);
+  inner.append(progress, title);
 
-  if (question.hint) stage.append(el("p", "q-hint", question.hint));
+  if (question.hint) inner.append(el("p", "q-hint", question.hint));
 
   const list = el("ul", "options");
   question.options.forEach((option) => {
     const item = el("li");
-    const button = el("button", "opt", option.label);
+    const button = el("button", "opt");
     button.type = "button";
-    if (picked(question.id).includes(option.id)) {
-      button.classList.add("is-picked");
-      button.setAttribute("aria-pressed", "true");
-    } else {
-      button.setAttribute("aria-pressed", "false");
-    }
+    button.append(el("span", null, option.label));
+    const isPicked = picked(question.id).includes(option.id);
+    button.classList.toggle("is-picked", isPicked);
+    button.setAttribute("aria-pressed", String(isPicked));
     button.addEventListener("click", () =>
       choose(question.id, option.id, question.type)
     );
     item.append(button);
     list.append(item);
   });
-  stage.append(list);
+  inner.append(list);
 
   const row = el("div", "row");
-  const isLast = state.step === state.questions.length - 1;
+  const isLast = state.step === total - 1;
 
   // Single-choice questions advance on tap, so they don't need a Next
   // button. Multi-choice ones do, because we can't know when the user
   // is finished picking.
   if (question.type === "multi") {
-    const next = el("button", "btn btn-go", isLast ? state.ui.finish : state.ui.next);
+    const next = btn("btn-go", isLast ? state.ui.finish : state.ui.next);
     next.addEventListener("click", goNext);
     row.append(next);
   } else if (!question.required) {
-    const skip = el("button", "btn btn-quiet", state.ui.next);
+    const skip = btn("btn-quiet", state.ui.next);
     skip.addEventListener("click", goNext);
     row.append(skip);
   }
 
-  const back = el("button", "btn btn-quiet", state.ui.back);
+  const back = btn("btn-quiet", state.ui.back);
   back.addEventListener("click", goBack);
   row.append(back);
 
-  stage.append(row);
+  inner.append(row);
 
-  if (state.warning) stage.append(el("p", "warn", state.warning));
+  if (state.warning) inner.append(el("p", "warn", state.warning));
+
+  section.append(inner);
+  stage.append(section);
 }
 
-function renderGame(game) {
-  const card = el("article", "game");
+function renderGame(game, index) {
+  const isTop = index === 0;
+  const card = el("article", isTop ? "game is-top" : "game");
+  card.style.animationDelay = `${(index % 3) * 70}ms`;
 
   if (game.image) {
     const cover = el("img", "cover");
@@ -278,13 +331,18 @@ function renderGame(game) {
     card.append(cover);
   }
 
-  const figure = el("div", "figure", `${game.match_percent}`);
-  figure.append(el("small", null, state.ui.match));
-  card.append(figure);
+  const letter = rankFor(game.match_percent);
+  const rank = el("span", `rank r-${letter}`, letter);
+  rank.setAttribute("aria-hidden", "true");
+  card.append(rank);
 
-  const body = el("div");
+  const label = `#${index + 1}${isTop ? ` · ${state.ui.best}` : ""} · ${game.match_percent}% ${state.ui.match}`;
+  card.append(el("p", "game-label", label));
 
   const name = el("h3", "game-name");
+  // Titles are mostly English; without this, Turkish upper-casing turns
+  // "Horizon" into "HORİZON".
+  name.lang = "en";
   if (game.url) {
     const link = el("a", null, game.name);
     link.href = game.url;
@@ -294,7 +352,7 @@ function renderGame(game) {
   } else {
     name.textContent = game.name;
   }
-  body.append(name);
+  card.append(name);
 
   // Build the meta line from whatever we actually have, so a game with
   // no critic score doesn't render an empty gap or a stray separator.
@@ -303,54 +361,63 @@ function renderGame(game) {
   if (game.metacritic) bits.push(`${state.ui.score} ${game.metacritic}`);
   if (game.playtime) bits.push(`~${game.playtime} ${state.ui.hours}`);
   if (game.genres.length) bits.push(game.genres.slice(0, 2).join(", "));
-  body.append(el("p", "game-meta", bits.join(" · ")));
+  card.append(el("p", "game-meta", bits.join(" · ")));
 
   if (game.reasons.length) {
     const chips = el("div", "chips");
     game.reasons.forEach((reason) => chips.append(el("span", "chip", reason)));
-    body.append(chips);
+    card.append(chips);
   }
 
-  card.append(body);
   return card;
 }
 
 function renderResults() {
+  const section = el("section", "results");
+  const inner = wrap();
+
   const head = el("div", "results-head");
-  head.append(el("h2", null, state.ui.title));
+  const h2 = el("h2", null, `${state.ui.results} `);
+  h2.append(el("em", null, "//"), ` ${state.games.length || 3} ${state.ui.games}`);
+  head.append(h2);
   if (state.total) {
     head.append(
       el("span", "count", `${state.games.length} ${state.ui.of} ${state.total}`)
     );
   }
-  stage.append(head);
+  inner.append(head);
 
   if (state.games.length === 0 && !state.busy) {
-    stage.append(el("p", "status", state.warning || state.ui.empty));
+    inner.append(el("p", "status", state.warning || state.ui.empty));
   }
 
-  state.games.forEach((game) => stage.append(renderGame(game)));
+  const grid = el("div", "games");
+  state.games.forEach((game, index) => grid.append(renderGame(game, index)));
+  inner.append(grid);
 
-  if (state.busy) stage.append(el("p", "status", state.ui.loading));
+  if (state.busy) inner.append(el("p", "status", state.ui.loading));
 
   const foot = el("div", "results-foot");
   const row = el("div", "row");
 
   if (state.hasMore) {
-    const more = el("button", "btn btn-go", state.ui.more);
+    const more = btn("btn-go", state.ui.more);
     more.disabled = state.busy;
     more.addEventListener("click", fetchMore);
     row.append(more);
   }
 
-  const again = el("button", "btn btn-quiet", state.ui.restart);
+  const again = btn("btn-quiet", state.ui.restart);
   again.addEventListener("click", restart);
   row.append(again);
 
   foot.append(row);
-  stage.append(foot);
+  inner.append(foot);
 
-  if (state.warning && state.games.length) stage.append(el("p", "warn", state.warning));
+  if (state.warning && state.games.length) inner.append(el("p", "warn", state.warning));
+
+  section.append(inner);
+  stage.append(section);
 }
 
 function render() {
@@ -364,6 +431,16 @@ function render() {
 
 document.querySelectorAll(".langbtn").forEach((button) => {
   button.addEventListener("click", () => switchLanguage(button.dataset.lang));
+});
+
+// The wordmark takes you back to the start, by click or keyboard.
+const wordmark = document.getElementById("wordmark");
+wordmark.addEventListener("click", restart);
+wordmark.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    restart();
+  }
 });
 
 (async function start() {

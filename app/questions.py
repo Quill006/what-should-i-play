@@ -356,6 +356,13 @@ UI_STRINGS = {
     "select_one": {"en": "Pick at least one", "tr": "En az bir tane seç"},
     "of": {"en": "of", "tr": "/"},
     "match": {"en": "match", "tr": "uyum"},
+    "kicker": {"en": "6 questions · 3 games · no account", "tr": "6 soru · 3 oyun · hesapsız"},
+    "headline": {"en": "Bored?", "tr": "Sıkıldın mı?"},
+    "headline_2": {"en": "Let's play.", "tr": "Oynayalım."},
+    "rank": {"en": "Match rank", "tr": "Eşleşme rütbesi"},
+    "best": {"en": "Best match", "tr": "En iyi eşleşme"},
+    "results": {"en": "Results", "tr": "Sonuçlar"},
+    "games": {"en": "games", "tr": "oyun"},
 }
 
 
